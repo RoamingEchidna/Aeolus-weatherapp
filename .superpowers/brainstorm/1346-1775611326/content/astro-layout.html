@@ -1,0 +1,103 @@
+<h2>Astronomical Row Layout</h2>
+<p class="subtitle">How should the two bars be arranged under the Conditions row? Each option shows the Sun bar and Moon bar at full width × 156 hours.</p>
+
+<style>
+  .astro-demo {
+    background: #1A2020;
+    border-radius: 6px;
+    overflow: hidden;
+    margin: 8px 0;
+    font-size: 10px;
+    color: #ccc;
+    position: relative;
+  }
+  .astro-row-label {
+    font-size: 11px;
+    color: #aaa;
+    margin: 4px 0 2px 0;
+    font-family: monospace;
+  }
+  /* Sun bar segments */
+  .sun-bar { display: flex; height: 28px; width: 100%; }
+  .seg-night       { background: #0D0A1B; flex: 1; }
+  .seg-civil-pre   { background: #2A2347; flex: 0.5; }
+  .seg-day         { background: #E8D95A; flex: 5; }
+  .seg-civil-post  { background: #2A2347; flex: 0.5; }
+  .seg-night2      { background: #0D0A1B; flex: 1.5; }
+  /* noon marker */
+  .noon-marker {
+    position: absolute;
+    top: 0; bottom: 0;
+    width: 3px;
+    background: #ED7B58;
+    left: 47%;
+  }
+  /* Moon bar */
+  .moon-bar { display: flex; height: 28px; width: 100%; }
+  .seg-moon-night  { background: #0D0A1B; flex: 1.2; }
+  .seg-moon-up     { background: #B7C3C9; flex: 3.5; }
+  .seg-moon-night2 { background: #0D0A1B; flex: 3.3; }
+
+  .astro-demo-wrap { position: relative; }
+</style>
+
+<div class="options">
+
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>Two stacked rows (Sun then Moon)</h3>
+      <p>Sun bar on top, Moon bar directly below — each with its own row label on the left overlay. Same height as the Conditions row (50dp each).</p>
+      <div class="astro-demo-wrap">
+        <div class="astro-row-label">☀ Sun</div>
+        <div class="astro-demo">
+          <div class="sun-bar">
+            <div class="seg-night"></div>
+            <div class="seg-civil-pre"></div>
+            <div class="seg-day"></div>
+            <div class="seg-civil-post"></div>
+            <div class="seg-night2"></div>
+          </div>
+          <div class="noon-marker"></div>
+        </div>
+        <div class="astro-row-label">☾ Moon</div>
+        <div class="astro-demo">
+          <div class="moon-bar">
+            <div class="seg-moon-night"></div>
+            <div class="seg-moon-up"></div>
+            <div class="seg-moon-night2"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>Single combined row (Sun top half, Moon bottom half)</h3>
+      <p>One row split horizontally — Sun occupies the top 50% and Moon the bottom 50%. Saves vertical space.</p>
+      <div class="astro-demo-wrap">
+        <div class="astro-row-label">☀/☾ Astronomical</div>
+        <div class="astro-demo">
+          <div class="sun-bar" style="height:20px">
+            <div class="seg-night"></div>
+            <div class="seg-civil-pre"></div>
+            <div class="seg-day"></div>
+            <div class="seg-civil-post"></div>
+            <div class="seg-night2"></div>
+          </div>
+          <div class="moon-bar" style="height:20px">
+            <div class="seg-moon-night"></div>
+            <div class="seg-moon-up"></div>
+            <div class="seg-moon-night2"></div>
+          </div>
+          <div class="noon-marker"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<p class="subtitle" style="margin-top:16px">Note: the yellow sunrise-to-sunset gradient and orange noon marker are just approximations here — actual pixels will align precisely to the hour grid.</p>
