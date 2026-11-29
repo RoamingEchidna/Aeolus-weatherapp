@@ -6,8 +6,9 @@ import 'services/background_sync_service.dart'
     show BackgroundSyncService, kPrefLastSyncAttemptAt, kPrefLastSyncResult, kPrefLastSyncCompletedAt;
 import 'services/cache_service.dart';
 import 'services/nws_service.dart';
-import 'services/usno_service.dart';
 import 'services/notification_service.dart';
+import 'services/open_meteo_service.dart';
+import 'services/pinned_sync.dart';
 import 'services/openuv_service.dart';
 import 'services/location_refresher.dart';
 
@@ -60,34 +61,23 @@ void backgroundWorkerCallback() {
 
       final refresher = LocationRefresher(
         nwsService: NwsService(client: client),
-        usnoService: UsnoService(client: http.Client()),
+        openMeteoService: OpenMeteoService(client: client),
         openUvService: openUvService,
       );
 
-      bool anyFailed = false;
-
-      for (final loc in locations) {
-        try {
-          final updated = await refresher.refresh(
-            displayName: loc.displayName,
-            lat: loc.lat,
-            lon: loc.lon,
-            cached: loc,
-            lastAccessed: loc.lastAccessed,
-          );
-          // Re-read the list before saving in case the app saved meanwhile.
-          cacheService.saveAll(
-              cacheService.addOrUpdate(cacheService.loadAll(), updated));
+      final anyFailed = await syncPinnedLocations(
+        refresher: refresher,
+        cacheService: cacheService,
+        locations: locations,
+        onUpdated: (updated) async {
           if (notificationsEnabled) {
             await NotificationService.postAlertNotification(
-              loc.displayName,
+              updated.displayName,
               updated.cachedAlerts,
             );
           }
-        } catch (_) {
-          anyFailed = true;
-        }
-      }
+        },
+      );
 
       client.close();
 

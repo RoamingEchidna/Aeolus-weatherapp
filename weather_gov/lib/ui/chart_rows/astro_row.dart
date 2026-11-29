@@ -4,6 +4,7 @@ import '../../constants.dart';
 import '../../models/astro_day.dart';
 import '../../models/hourly_period.dart';
 import '../chart_scale.dart';
+import 'moon_icon_layout.dart';
 
 String? _svgAssetForPhase(String? phase) {
   switch (phase) {
@@ -54,34 +55,21 @@ class AstroRow extends StatelessWidget {
       return (minutes / 60.0) * pph;
     }
 
-    // Build moon phase icon overlays centered between moonrise and moonset.
+    // One icon per time the moon is up, in the middle of moonrise to moonset
+    // and kept inside the row (see layoutMoonIcons).
+    const iconSize = 18.0;
     final moonIcons = <Widget>[];
     if (showLunar) {
-      for (final day in astroDays) {
-        if (day.isSentinel) continue;
-        final asset = _svgAssetForPhase(day.moonPhase);
+      for (final spot in layoutMoonIcons(
+        days: astroDays,
+        xFor: xFor,
+        totalWidth: totalWidth,
+        iconSize: iconSize,
+      )) {
+        final asset = _svgAssetForPhase(spot.phase);
         if (asset == null) continue;
-        final rise = day.moonrise;
-        final set = day.moonset;
-        if (rise == null && set == null) continue;
-
-        // Center x: midpoint of visible moon-up segment, clamped to total width.
-        double centerX;
-        if (rise != null && set != null && set.isAfter(rise)) {
-          centerX = (xFor(rise) + xFor(set)) / 2;
-        } else if (rise != null) {
-          // Rises today, sets tomorrow — center in second half of day.
-          final dayEnd = DateTime.utc(day.date.year, day.date.month, day.date.day + 1);
-          centerX = (xFor(rise) + xFor(dayEnd)) / 2;
-        } else {
-          // Sets today, rose yesterday — center in first half.
-          centerX = (0 + xFor(set!)) / 2;
-        }
-        centerX = centerX.clamp(0.0, totalWidth);
-
-        const iconSize = 18.0;
         moonIcons.add(Positioned(
-          left: centerX - iconSize / 2,
+          left: spot.centerX - iconSize / 2,
           top: moonBandTop + (moonBandHeight - iconSize) / 2,
           width: iconSize,
           height: iconSize,
@@ -172,12 +160,17 @@ class _AstroPainter extends CustomPainter {
 
       // Sun band.
       if (showSolar) {
-      _fillSegment(canvas, day.beginCivilTwilight, day.sunrise,
-          kColorAstroCivilTwilight, 0, sunHeight, totalWidth);
-      _fillSegment(canvas, day.sunrise, day.sunset,
-          kColorAstroDay, 0, sunHeight, totalWidth);
-      _fillSegment(canvas, day.sunset, day.endCivilTwilight,
-          kColorAstroCivilTwilight, 0, sunHeight, totalWidth);
+        if (day.sunStartLevel != null) {
+          _paintSunDay(canvas, day, sunHeight, totalWidth);
+        } else {
+          // Older saved data: events only.
+          _fillSegment(canvas, day.beginCivilTwilight, day.sunrise,
+              kColorAstroCivilTwilight, 0, sunHeight, totalWidth);
+          _fillSegment(canvas, day.sunrise, day.sunset,
+              kColorAstroDay, 0, sunHeight, totalWidth);
+          _fillSegment(canvas, day.sunset, day.endCivilTwilight,
+              kColorAstroCivilTwilight, 0, sunHeight, totalWidth);
+        }
       }
 
       // Noon marker — 3px wide, full sun-band height.
@@ -230,6 +223,43 @@ class _AstroPainter extends CustomPainter {
     canvas.drawLine(Offset(0, size.height), Offset(totalWidth, size.height), framePaint);
   }
 
+  /// Paints one day of the sun band by walking its events in time order,
+  /// starting from the level at midnight. This handles days where the sun
+  /// never rises, never sets, or twilight never ends, with no gaps.
+  void _paintSunDay(
+      Canvas canvas, AstroDay day, double sunHeight, double totalWidth) {
+    // Level after each event: 0 night, 1 civil twilight, 2 day.
+    final events = <(DateTime, int)>[
+      if (day.beginCivilTwilight != null) (day.beginCivilTwilight!, 1),
+      if (day.sunrise != null) (day.sunrise!, 2),
+      if (day.sunset != null) (day.sunset!, 1),
+      if (day.endCivilTwilight != null) (day.endCivilTwilight!, 0),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+
+    final dayEnd = DateTime.utc(day.date.year, day.date.month, day.date.day + 1);
+    var level = day.sunStartLevel!;
+    var cursor = day.date;
+    for (final e in events) {
+      _fillLevel(canvas, cursor, e.$1, level, sunHeight, totalWidth);
+      cursor = e.$1;
+      level = e.$2;
+    }
+    _fillLevel(canvas, cursor, dayEnd, level, sunHeight, totalWidth);
+  }
+
+  void _fillLevel(Canvas canvas, DateTime from, DateTime to, int level,
+      double sunHeight, double totalWidth) {
+    if (level == 0) return;
+    _fillSegment(
+        canvas,
+        from,
+        to,
+        level == 2 ? kColorAstroDay : kColorAstroCivilTwilight,
+        0,
+        sunHeight,
+        totalWidth);
+  }
+
   void _fillSegment(Canvas canvas, DateTime? start, DateTime? end,
       Color color, double top, double height, double totalWidth) {
     if (start == null || end == null) return;
@@ -253,7 +283,20 @@ class _AstroPainter extends CustomPainter {
       final rise = day.moonrise;
       final set  = day.moonset;
 
-      if (rise == null && set == null) continue;
+      if (rise == null && set == null) {
+        // Moon neither rises nor sets today: up all day or down all day.
+        if (day.moonUpAtStart == true) {
+          final x0 = _xClamped(day.date, totalWidth);
+          final x1 = _xClamped(
+            DateTime.utc(day.date.year, day.date.month, day.date.day + 1),
+            totalWidth,
+          );
+          if (x1 > x0) {
+            canvas.drawRect(Rect.fromLTWH(x0, top, x1 - x0, height), moonPaint);
+          }
+        }
+        continue;
+      }
 
       if (rise != null && set != null) {
         if (set.isAfter(rise)) {

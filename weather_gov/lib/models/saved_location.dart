@@ -16,6 +16,10 @@ class SavedLocation {
   final int tzOffsetHours;
   final String timeZone;
 
+  /// Where the forecast comes from: 'US' (NWS) or 'CA' (Open-Meteo). Set when
+  /// the location is created; locations saved by older versions are 'US'.
+  final String countryCode;
+
   const SavedLocation({
     required this.displayName,
     required this.lat,
@@ -29,6 +33,7 @@ class SavedLocation {
     this.postcode,
     this.tzOffsetHours = 0,
     this.timeZone = '',
+    this.countryCode = 'US',
   });
 
   SavedLocation copyWith({
@@ -44,6 +49,7 @@ class SavedLocation {
     String? postcode,
     int? tzOffsetHours,
     String? timeZone,
+    String? countryCode,
   }) {
     return SavedLocation(
       displayName: displayName ?? this.displayName,
@@ -58,6 +64,7 @@ class SavedLocation {
       postcode: postcode ?? this.postcode,
       tzOffsetHours: tzOffsetHours ?? this.tzOffsetHours,
       timeZone: timeZone ?? this.timeZone,
+      countryCode: countryCode ?? this.countryCode,
     );
   }
 
@@ -83,6 +90,8 @@ class SavedLocation {
       postcode: json['postcode'] as String?,
       tzOffsetHours: (json['tzOffsetHours'] as num?)?.toInt() ?? 0,
       timeZone: (json['timeZone'] as String?) ?? '',
+      countryCode:
+          json['countryCode'] is String ? json['countryCode'] as String : 'US',
     );
   }
 
@@ -99,5 +108,6 @@ class SavedLocation {
         if (postcode != null) 'postcode': postcode,
         'tzOffsetHours': tzOffsetHours,
         'timeZone': timeZone,
+        'countryCode': countryCode,
       };
 }

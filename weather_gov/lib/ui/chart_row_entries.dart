@@ -9,6 +9,7 @@ import 'chart_rows/wind_barb_row.dart';
 import 'chart_rows/conditions_row.dart';
 import 'chart_rows/precip_detail_row.dart';
 import 'chart_rows/astro_row.dart';
+import 'chart_rows/golden_blue_row.dart';
 
 const Map<String, Color> kPrecipLineTypeColors = {
   'freezing_rain':    kColorWeatherFreezingRain,
@@ -80,6 +81,7 @@ double _hInterval(double lo, double hi) {
   final valuePanelHeight = hasPrecipDetail ? 88.0 : _kValuePanelHeight;
   final hasSolar       = visible[kRowSolar]         == true;
   final hasLunar       = visible[kRowLunar]         == true;
+  final hasGolden      = visible[kRowGoldenBlue]    == true;
   final scaledRowCount = [hasTemp, hasWind, hasAtmos, hasPrecipDetail].where((v) => v).length;
   // Estimate astroHeight using a provisional rowHeight so we can compute fixedHeight.
   double provisionalRowHeight = scaledRowCount == 0
@@ -92,7 +94,8 @@ double _hInterval(double lo, double hi) {
   final astroHeight = (provisionalRowHeight * 0.15).clamp(20.0, 50.0);
   final fixedHeight = (hasCond  ? 50.0        : 0.0) +
                       (hasSolar ? astroHeight  : 0.0) +
-                      (hasLunar ? astroHeight  : 0.0);
+                      (hasLunar ? astroHeight  : 0.0) +
+                      (hasGolden ? astroHeight : 0.0);
   final rowHeight = scaledRowCount == 0
       ? 80.0
       : ((maxHeight - valuePanelHeight - kTimeAxisHeight -
@@ -316,6 +319,19 @@ List<ChartRowEntry> buildChartRows({
         height: astroHeight,
         showSolar: false,
         showLunar: true,
+      ),
+    );
+  }
+
+  // --- Golden / Blue Hour ---
+  if (visible[kRowGoldenBlue] == true) {
+    map[kRowGoldenBlue] = ChartRowEntry(
+      name: kRowGoldenBlue,
+      height: astroHeight,
+      widget: GoldenBlueRow(
+        periods: periods,
+        astroDays: astroDays,
+        height: astroHeight,
       ),
     );
   }

@@ -5,9 +5,9 @@ import '../services/nominatim_service.dart';
 export '../services/nominatim_service.dart' show SuggestionResult, NominatimService;
 import '../services/nws_service.dart';
 import '../services/cache_service.dart';
-import '../services/usno_service.dart';
 import '../services/openuv_service.dart';
 import '../services/location_refresher.dart';
+import '../services/open_meteo_service.dart';
 
 /// Saved locations and their forecasts: search, fetch, pin, delete.
 /// User preferences live in [SettingsProvider].
@@ -24,16 +24,16 @@ class ForecastProvider extends ChangeNotifier {
 
   ForecastProvider({
     required NwsService nwsService,
+    required OpenMeteoService openMeteoService,
     required NominatimService nominatimService,
     required CacheService cacheService,
-    required UsnoService usnoService,
     required OpenUvService openUvService,
     SharedPreferences? prefs,
   })  : _nominatimService = nominatimService,
         _cacheService = cacheService,
         _refresher = LocationRefresher(
           nwsService: nwsService,
-          usnoService: usnoService,
+          openMeteoService: openMeteoService,
           openUvService: openUvService,
         ),
         _prefs = prefs;
@@ -79,7 +79,8 @@ class ForecastProvider extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
     try {
-      await _fetchAndSave(s.displayName, s.lat, s.lon);
+      await _fetchAndSave(s.displayName, s.lat, s.lon,
+          countryCode: s.countryCode);
     } catch (e) {
       errorMessage = 'Error: $e';
     } finally {
@@ -99,7 +100,8 @@ class ForecastProvider extends ChangeNotifier {
         errorMessage = 'Location not found';
         return;
       }
-      await _fetchAndSave(geo.displayName, geo.lat, geo.lon, postcode: geo.postcode);
+      await _fetchAndSave(geo.displayName, geo.lat, geo.lon,
+          postcode: geo.postcode, countryCode: geo.countryCode);
     } catch (e) {
       errorMessage = 'Error: $e';
     } finally {
@@ -120,6 +122,7 @@ class ForecastProvider extends ChangeNotifier {
         currentLocation!.lat,
         currentLocation!.lon,
         postcode: currentLocation!.postcode,
+        countryCode: currentLocation!.countryCode,
       );
     } on NwsUnsupportedLocationException catch (e) {
       errorMessage = e.toString();
@@ -132,7 +135,8 @@ class ForecastProvider extends ChangeNotifier {
   }
 
   Future<void> _fetchAndSave(
-      String displayName, double lat, double lon, {String? postcode}) async {
+      String displayName, double lat, double lon,
+      {String? postcode, String countryCode = 'US'}) async {
     final location = await _refresher.refresh(
       displayName: displayName,
       lat: lat,
@@ -141,6 +145,7 @@ class ForecastProvider extends ChangeNotifier {
           .where((l) => l.displayName == displayName)
           .firstOrNull,
       postcode: postcode,
+      countryCode: countryCode,
     );
 
     savedLocations = _cacheService.addOrUpdate(savedLocations, location);
@@ -162,7 +167,7 @@ class ForecastProvider extends ChangeNotifier {
     for (final loc in pinned) {
       try {
         await _fetchAndSave(loc.displayName, loc.lat, loc.lon,
-            postcode: loc.postcode);
+            postcode: loc.postcode, countryCode: loc.countryCode);
       } catch (_) {
         anyFailed = true;
       }

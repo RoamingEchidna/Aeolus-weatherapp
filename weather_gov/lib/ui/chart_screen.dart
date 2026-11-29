@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/saved_location.dart';
 import '../providers/forecast_provider.dart';
 import '../providers/settings_provider.dart';
@@ -83,6 +84,8 @@ class _ChartScreenState extends State<ChartScreen> with WidgetsBindingObserver {
               ),
         centerTitle: false,
         actions: [
+          // No Canadian radar yet, so the button is hidden for Canada.
+          if (location?.countryCode != 'CA')
           IconButton(
             icon: const Icon(Icons.radar),
             tooltip: 'Radar',
@@ -139,7 +142,33 @@ class _ChartScreenState extends State<ChartScreen> with WidgetsBindingObserver {
                         ),
                       ),
           ),
+          // Open-Meteo's CC-BY 4.0 licence requires this credit.
+          if (location?.countryCode == 'CA') const _OpenMeteoCredit(),
         ],
+      ),
+    );
+  }
+}
+
+class _OpenMeteoCredit extends StatelessWidget {
+  const _OpenMeteoCredit();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelSmall;
+    return SafeArea(
+      top: false,
+      child: InkWell(
+        onTap: () => launchUrl(Uri.parse('https://open-meteo.com/'),
+            mode: LaunchMode.externalApplication),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Text(
+            'Weather data by Open-Meteo.com',
+            style: style?.copyWith(decoration: TextDecoration.underline),
+            textAlign: TextAlign.center,
+          ),
+        ),
       ),
     );
   }

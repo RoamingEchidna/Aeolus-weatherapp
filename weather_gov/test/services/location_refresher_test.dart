@@ -6,8 +6,8 @@ import 'package:weather_gov/models/hourly_period.dart';
 import 'package:weather_gov/models/saved_location.dart';
 import 'package:weather_gov/services/location_refresher.dart';
 import 'package:weather_gov/services/nws_service.dart';
+import 'package:weather_gov/services/open_meteo_service.dart';
 import 'package:weather_gov/services/openuv_service.dart';
-import 'package:weather_gov/services/usno_service.dart';
 
 // The merge rules compare against the real clock, so the fake forecast
 // starts at the current hour instead of a fixed date.
@@ -40,18 +40,13 @@ http.Client _nwsClient() => MockClient((request) async {
       return http.Response('{"features":[]}', 200);
     });
 
-http.Client _usnoClient() => MockClient((_) async => http.Response('''
-      {"properties":{"data":{"sundata":[{"phen":"Rise","time":"06:43"}],
-                             "moondata":[]}}}
-    ''', 200));
-
 // Every UV request fails, so any UV in the result came from the cache.
 http.Client _failingUvClient() =>
     MockClient((_) async => http.Response('', 500));
 
 LocationRefresher _makeRefresher() => LocationRefresher(
       nwsService: NwsService(client: _nwsClient()),
-      usnoService: UsnoService(client: _usnoClient()),
+      openMeteoService: OpenMeteoService(client: _nwsClient()),
       openUvService: OpenUvService(client: _failingUvClient()),
     );
 
@@ -131,8 +126,10 @@ void main() {
     });
 
     test('reuses cached UV when the UV fetch fails', () async {
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
+      // Astro days follow the forecast window, so use the forecast's own date.
+      // The fake forecast is in UTC (offset 0).
+      final today = DateTime.utc(
+          _forecastStart.year, _forecastStart.month, _forecastStart.day);
 
       final result = await _makeRefresher().refresh(
         displayName: 'Bishop, CA',

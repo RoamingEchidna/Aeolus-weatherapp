@@ -2,8 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:weather_gov/providers/forecast_provider.dart';
 import 'package:weather_gov/services/nws_service.dart';
+import 'package:weather_gov/services/open_meteo_service.dart';
 import 'package:weather_gov/services/cache_service.dart';
-import 'package:weather_gov/services/usno_service.dart';
 import 'package:weather_gov/services/openuv_service.dart';
 import 'package:weather_gov/models/astro_day.dart';
 import 'package:http/http.dart' as http;
@@ -44,40 +44,18 @@ http.Client _makeNominatimClient() {
   ''', 200));
 }
 
-http.Client _makeUsnoClient() {
-  return MockClient((_) async => http.Response('''
-    {
-      "type": "Feature",
-      "properties": {
-        "data": {
-          "sundata": [
-            {"phen": "Begin Civil Twilight", "time": "06:16"},
-            {"phen": "Rise",                 "time": "06:43"},
-            {"phen": "Upper Transit",        "time": "13:10"},
-            {"phen": "Set",                  "time": "19:38"},
-            {"phen": "End Civil Twilight",   "time": "20:05"}
-          ],
-          "moondata": [
-            {"phen": "Rise", "time": "14:38"}
-          ]
-        }
-      }
-    }
-  ''', 200));
-}
-
 // UV is optional data; a failed fetch is treated as "no UV".
 OpenUvService _makeOpenUvService() =>
     OpenUvService(client: MockClient((_) async => http.Response('', 500)));
 
-Future<ForecastProvider> _makeProvider({http.Client? usnoClient}) async {
+Future<ForecastProvider> _makeProvider() async {
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   return ForecastProvider(
     nwsService: NwsService(client: _makeNwsClient()),
+    openMeteoService: OpenMeteoService(client: _makeNwsClient()),
     nominatimService: NominatimService(client: _makeNominatimClient()),
     cacheService: CacheService(prefs),
-    usnoService: UsnoService(client: usnoClient ?? _makeUsnoClient()),
     openUvService: _makeOpenUvService(),
     prefs: prefs,
   );
@@ -109,11 +87,11 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final provider = ForecastProvider(
         nwsService: NwsService(client: _makeNwsClient()),
+        openMeteoService: OpenMeteoService(client: _makeNwsClient()),
         nominatimService: NominatimService(
           client: MockClient((_) async => http.Response('[]', 200)),
         ),
         cacheService: CacheService(prefs),
-        usnoService: UsnoService(client: _makeUsnoClient()),
         openUvService: _makeOpenUvService(),
       );
 

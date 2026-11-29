@@ -53,6 +53,8 @@ const Color kColorAstroCivilTwilight  = Color(0xFF443A6C);
 const Color kColorAstroDay            = Color(0xFFECE557);
 const Color kColorAstroNoon           = Color(0xFFE07A5F);
 const Color kColorAstroMoonUp         = Color(0xFF92ACBA);
+const Color kColorAstroBlueHour       = Color(0xFF3F6FD8);
+const Color kColorAstroGoldenHour     = Color(0xFFF2A33A);
 
 /// Returns [base] unchanged in light mode; desaturates it 50% in dark mode.
 Color adaptiveChartColor(Color base, Brightness brightness) {
@@ -69,6 +71,7 @@ const String kRowConditions  = 'Conditions';
 const String kRowPrecipDetail = 'Precip Detail';
 const String kRowSolar       = 'Solar';
 const String kRowLunar       = 'Lunar';
+const String kRowGoldenBlue  = 'Golden/Blue Hour';
 
 const List<String> kAllRows = [
   kRowTempGroup,
@@ -78,6 +81,7 @@ const List<String> kAllRows = [
   kRowConditions,
   kRowSolar,
   kRowLunar,
+  kRowGoldenBlue,
 ];
 
 const Map<String, bool> kDefaultRowVisibility = {
@@ -88,4 +92,5 @@ const Map<String, bool> kDefaultRowVisibility = {
   kRowPrecipDetail: false,
   kRowSolar:       false,
   kRowLunar:       false,
+  kRowGoldenBlue:  false,
 };

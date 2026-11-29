@@ -7,8 +7,8 @@ import 'constants.dart';
 import 'providers/forecast_provider.dart';
 import 'providers/settings_provider.dart';
 import 'services/nws_service.dart';
+import 'services/open_meteo_service.dart';
 import 'services/cache_service.dart';
-import 'services/usno_service.dart';
 import 'services/openuv_service.dart';
 import 'services/notification_service.dart';
 import 'ui/chart_screen.dart';
@@ -28,9 +28,9 @@ void main() async {
     ..init();
   final forecast = ForecastProvider(
     nwsService: NwsService(client: client),
+    openMeteoService: OpenMeteoService(client: client),
     nominatimService: NominatimService(client: client),
     cacheService: CacheService(prefs),
-    usnoService: UsnoService(client: http.Client()),
     openUvService: openUvService,
     prefs: prefs,
   );

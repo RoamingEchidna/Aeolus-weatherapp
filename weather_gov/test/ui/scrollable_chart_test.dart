@@ -10,8 +10,8 @@ import 'package:weather_gov/providers/forecast_provider.dart';
 import 'package:weather_gov/providers/settings_provider.dart';
 import 'package:weather_gov/services/cache_service.dart';
 import 'package:weather_gov/services/nws_service.dart';
+import 'package:weather_gov/services/open_meteo_service.dart';
 import 'package:weather_gov/services/openuv_service.dart';
-import 'package:weather_gov/services/usno_service.dart';
 import 'package:weather_gov/ui/chart_row_entries.dart';
 import 'package:weather_gov/ui/scrollable_chart.dart';
 
@@ -45,9 +45,9 @@ Future<Widget> _app({required bool allRows}) async {
       ChangeNotifierProvider(
           create: (_) => ForecastProvider(
                 nwsService: NwsService(client: offline),
+                openMeteoService: OpenMeteoService(client: offline),
                 nominatimService: NominatimService(client: offline),
                 cacheService: CacheService(prefs),
-                usnoService: UsnoService(client: offline),
                 openUvService: openUv,
                 prefs: prefs,
               )),

@@ -6,12 +6,15 @@ class SuggestionResult {
   final String shortName;
   final double lat;
   final double lon;
+  /// 'US' or 'CA'.
+  final String countryCode;
 
   const SuggestionResult({
     required this.displayName,
     required this.shortName,
     required this.lat,
     required this.lon,
+    this.countryCode = 'US',
   });
 }
 
@@ -20,12 +23,15 @@ class GeocodingResult {
   final double lat;
   final double lon;
   final String? postcode;
+  /// 'US' or 'CA'.
+  final String countryCode;
 
   const GeocodingResult({
     required this.displayName,
     required this.lat,
     required this.lon,
     this.postcode,
+    this.countryCode = 'US',
   });
 }
 
@@ -50,6 +56,17 @@ const _kStateAbbr = {
   'Federated States of Micronesia': 'FM', 'Marshall Islands': 'MH',
 };
 
+const _kProvinceAbbr = {
+  'Alberta': 'AB', 'British Columbia': 'BC', 'Manitoba': 'MB',
+  'New Brunswick': 'NB', 'Newfoundland and Labrador': 'NL',
+  'Northwest Territories': 'NT', 'Nova Scotia': 'NS', 'Nunavut': 'NU',
+  'Ontario': 'ON', 'Prince Edward Island': 'PE', 'Quebec': 'QC',
+  'Québec': 'QC', 'Saskatchewan': 'SK', 'Yukon': 'YT',
+};
+
+/// Countries the app has a forecast source for.
+const _kSupportedCountries = {'US', 'CA'};
+
 class NominatimService {
   final http.Client _client;
 
@@ -60,13 +77,14 @@ class NominatimService {
     if (query.trim().length < 2) return [];
     try {
       // Photon is built for autocomplete — supports prefix matching natively.
-      // bbox covers the continental US + Alaska + Hawaii.
+      // bbox covers the US (incl. Alaska and Hawaii) and Canada; results from
+      // other countries inside the box are dropped below.
       final uri = Uri.https('photon.komoot.io', '/api/', {
         'q': query,
         'limit': '15',
         'lang': 'en',
         'layer': 'city',
-        'bbox': '-180,18,-65,72',
+        'bbox': '-180,18,-52,84',
       });
       final response = await _client.get(uri, headers: {
         'User-Agent': 'WeatherGovApp/1.0',
@@ -82,12 +100,14 @@ class NominatimService {
       final seen = <String>{};
       for (final f in features) {
         final props = (f as Map<String, dynamic>)['properties'] as Map<String, dynamic>;
-        if ((props['countrycode'] as String?) != 'US') continue;
+        final country = props['countrycode'] as String?;
+        if (!_kSupportedCountries.contains(country)) continue;
         final name  = props['name']  as String? ?? '';
         final state = props['state'] as String? ?? '';
         if (name.isEmpty || state.isEmpty) continue;
         if (!name.toLowerCase().startsWith(queryCity)) continue;
-        final short = '$name, ${_kStateAbbr[state] ?? state}';
+        final abbr = country == 'CA' ? _kProvinceAbbr : _kStateAbbr;
+        final short = '$name, ${abbr[state] ?? state}';
         if (!seen.add(short)) continue;
         final coords = (f['geometry'] as Map<String, dynamic>)['coordinates'] as List<dynamic>;
         suggestions.add(SuggestionResult(
@@ -95,6 +115,7 @@ class NominatimService {
           shortName: short,
           lat: (coords[1] as num).toDouble(),
           lon: (coords[0] as num).toDouble(),
+          countryCode: country!,
         ));
         if (suggestions.length >= 5) break;
       }
@@ -110,7 +131,7 @@ class NominatimService {
       'format': 'json',
       'limit': '5',
       'addressdetails': '1',
-      'countrycodes': 'us',
+      'countrycodes': 'us,ca',
     });
 
     final response = await _client.get(uri, headers: {
@@ -142,6 +163,8 @@ class NominatimService {
       lat: lat,
       lon: lon,
       postcode: postcode,
+      countryCode:
+          (address?['country_code'] as String?)?.toUpperCase() ?? 'US',
     );
   }
 
