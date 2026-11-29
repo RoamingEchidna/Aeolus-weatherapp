@@ -8,6 +8,7 @@ import '../models/saved_location.dart';
 import '../providers/settings_provider.dart';
 import '../services/radar_frame_cache.dart';
 import '../services/radar_service.dart';
+import 'zoomable_map.dart';
 
 class RadarScreen extends StatefulWidget {
   final SavedLocation location;
@@ -274,43 +275,52 @@ class _RadarScreenState extends State<RadarScreen> {
                       // Fixed light background in both themes: NOAA's
                       // boundary strokes are dark and vanish on dark surfaces.
                       color: const Color(0xFFE0E0E0),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) => Stack(
-                          children: [
-                            if (_boundaries != null)
-                              Positioned.fill(
-                                child: Image.memory(
-                                  _boundaries!,
-                                  fit: BoxFit.fill,
-                                  gaplessPlayback: true,
+                      child: ZoomableMap(
+                        builder: (context, scale) => LayoutBuilder(
+                          builder: (context, constraints) {
+                            // Keep the dot the same size on screen however far
+                            // the map is zoomed.
+                            final dot = 10 / scale;
+                            return Stack(
+                              children: [
+                                if (_boundaries != null)
+                                  Positioned.fill(
+                                    child: Image.memory(
+                                      _boundaries!,
+                                      fit: BoxFit.fill,
+                                      gaplessPlayback: true,
+                                    ),
+                                  ),
+                                Positioned.fill(
+                                  child: Image.memory(
+                                    currentFrame,
+                                    fit: BoxFit.fill,
+                                    gaplessPlayback: true,
+                                  ),
                                 ),
-                              ),
-                            Positioned.fill(
-                              child: Image.memory(
-                                currentFrame,
-                                fit: BoxFit.fill,
-                                gaplessPlayback: true,
-                              ),
-                            ),
-                            Positioned(
-                              left: _bbox.xFraction(widget.location.lon) *
-                                      constraints.maxWidth -
-                                  5,
-                              top: _bbox.yFraction(widget.location.lat) *
-                                      constraints.maxHeight -
-                                  5,
-                              child: Container(
-                                width: 10,
-                                height: 10,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Theme.of(context).colorScheme.primary,
-                                  border: Border.all(
-                                      color: Colors.white, width: 2),
+                                Positioned(
+                                  left: _bbox.xFraction(widget.location.lon) *
+                                          constraints.maxWidth -
+                                      dot / 2,
+                                  top: _bbox.yFraction(widget.location.lat) *
+                                          constraints.maxHeight -
+                                      dot / 2,
+                                  child: Container(
+                                    width: dot,
+                                    height: dot,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color:
+                                          Theme.of(context).colorScheme.primary,
+                                      border: Border.all(
+                                          color: Colors.white,
+                                          width: 2 / scale),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ],
+                              ],
+                            );
+                          },
                         ),
                       ),
                     ),
