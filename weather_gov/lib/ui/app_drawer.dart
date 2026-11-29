@@ -22,6 +22,7 @@ class _AppDrawerState extends State<AppDrawer> {
   SavedLocation? _removed;
   bool _removedWasCurrent = false;
   Timer? _undoTimer;
+  bool _showSyncDetails = false;
 
   @override
   void initState() {
@@ -194,297 +195,451 @@ class _AppDrawerState extends State<AppDrawer> {
     _searchController.clear();
   }
 
+  // One spacing scale for the whole drawer.
+  static const double _gap = 8;
+  static const double _pad = 16;
+
+  // A Switch is 4px wider than its visible track on each side, so 12 here puts
+  // the track's right edge on the same 16 gutter as the choice controls.
+  static const EdgeInsets _switchPadding =
+      EdgeInsets.only(left: _pad, right: 12);
+
+  // Every two-choice control is exactly this wide.
+  static const double _choiceWidth = 176;
+
+  Duration _anim(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200);
+
+  Widget _heading(BuildContext context, String text) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(_pad, 20, _pad, 4),
+      child: Text(
+        text.toUpperCase(),
+        style: theme.textTheme.labelSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.0,
+          color: theme.colorScheme.onSurface.withAlpha(170),
+        ),
+      ),
+    );
+  }
+
+  /// A two-choice control. Every one is the same size, and the choice you use
+  /// most sits on the right.
+  Widget _choiceRow(
+    BuildContext context, {
+    required String label,
+    required List<String> options,
+    required int selected,
+    required ValueChanged<int> onSelected,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: _pad, vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          SizedBox(
+            width: _choiceWidth,
+            height: 40,
+            child: SegmentedButton<int>(
+              showSelectedIcon: false,
+              segments: [
+                for (var i = 0; i < options.length; i++)
+                  ButtonSegment<int>(
+                    value: i,
+                    label: Text(options[i],
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.fade),
+                  ),
+              ],
+              selected: {selected},
+              onSelectionChanged: (s) {
+                if (s.first != selected) onSelected(s.first);
+              },
+              style: const ButtonStyle(
+                visualDensity: VisualDensity(horizontal: -2, vertical: -1),
+                padding:
+                    WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4)),
+                textStyle: WidgetStatePropertyAll(TextStyle(fontSize: 13)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _locationTile(
+      BuildContext context, ForecastProvider provider, SavedLocation loc) {
+    final theme = Theme.of(context);
+    final isCurrent = loc.displayName == provider.currentLocation?.displayName;
+    return Dismissible(
+      key: ValueKey('loc:${loc.displayName}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        color: theme.colorScheme.error,
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Remove',
+                style: TextStyle(
+                    color: theme.colorScheme.onError,
+                    fontWeight: FontWeight.w500)),
+            const SizedBox(width: 6),
+            Icon(Icons.delete_outline, color: theme.colorScheme.onError),
+          ],
+        ),
+      ),
+      onDismissed: (_) => _removeLocation(provider, loc),
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          ListTile(
+            selected: isCurrent,
+            selectedTileColor: theme.colorScheme.primary.withAlpha(36),
+            // Same 16 left edge as every other title; the pin glyph ends at
+            // the same right edge as the switches and choice controls.
+            contentPadding: const EdgeInsets.only(left: _pad, right: 2),
+            title: Text(
+              loc.displayName,
+              style: theme.textTheme.bodyLarge?.copyWith(
+                  fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w400),
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: IconButton(
+              tooltip: loc.isPinned ? 'Unpin' : 'Pin',
+              onPressed: () => provider.pinLocation(loc.displayName),
+              icon: Icon(
+                loc.isPinned ? Icons.push_pin : Icons.push_pin_outlined,
+                size: 20,
+              ),
+            ),
+            onTap: () {
+              Navigator.pop(context);
+              provider.selectLocation(loc);
+            },
+          ),
+          // A dot in the left margin marks the location you're looking at.
+          if (isCurrent)
+            IgnorePointer(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _nextSyncLine(SettingsProvider settings) {
+    final iso = settings.nextSyncScheduledFor;
+    final dt = iso == null ? null : DateTime.tryParse(iso);
+    if (dt == null) return 'Next sync: not scheduled yet';
+    final fmt =
+        DateFormat(settings.use24Hour ? 'MMM d, HH:mm' : 'MMM d, h:mm a');
+    return 'Next sync: ${fmt.format(dt)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ForecastProvider>();
     final settings = context.watch<SettingsProvider>();
+    final theme = Theme.of(context);
+    final anim = _anim(context);
 
     return Drawer(
       child: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            // Scrollable top section
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Search
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 16, 12, 8),
-                      child: TextField(
-                        controller: _searchController,
-                        decoration: InputDecoration(
-                          hintText: 'Search location...',
-                          prefixIcon: const Icon(Icons.search),
-                          border: const OutlineInputBorder(),
-                          isDense: true,
-                          suffixIcon: _searchController.text.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear),
-                                  onPressed: _clearSearch,
-                                )
-                              : null,
-                        ),
-                        onSubmitted: (_) => _onSearch(context, provider),
-                        textInputAction: TextInputAction.search,
-                      ),
-                    ),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Search
+              Padding(
+                padding: const EdgeInsets.fromLTRB(_pad, _pad, _pad, _gap),
+                child: TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: 'Search location...',
+                    prefixIcon: const Icon(Icons.search),
+                    border: const OutlineInputBorder(),
+                    isDense: true,
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear),
+                            onPressed: _clearSearch,
+                          )
+                        : null,
+                  ),
+                  onSubmitted: (_) => _onSearch(context, provider),
+                  textInputAction: TextInputAction.search,
+                ),
+              ),
 
-                    // Suggestions
-                    if (_suggestions.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              // Suggestions ease in and out instead of popping.
+              AnimatedSize(
+                duration: anim,
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: _suggestions.isEmpty
+                    ? const SizedBox(width: double.infinity)
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(_pad, 0, _pad, _gap),
                         child: Material(
                           elevation: 2,
                           borderRadius: BorderRadius.circular(4),
                           child: Column(
-                            children: _suggestions.map((s) => ListTile(
-                              dense: true,
-                              leading: const Icon(Icons.location_on_outlined, size: 18),
-                              title: Text(s.shortName,
-                                  style: Theme.of(context).textTheme.bodySmall),
-                              onTap: () {
-                                _clearSearch();
-                                Navigator.pop(context);
-                                provider.selectSuggestion(s);
-                              },
-                            )).toList(),
+                            children: _suggestions
+                                .map((s) => ListTile(
+                                      dense: true,
+                                      leading: const Icon(
+                                          Icons.location_on_outlined,
+                                          size: 18),
+                                      title: Text(s.shortName,
+                                          style: theme.textTheme.bodyMedium),
+                                      onTap: () {
+                                        _clearSearch();
+                                        Navigator.pop(context);
+                                        provider.selectSuggestion(s);
+                                      },
+                                    ))
+                                .toList(),
                           ),
                         ),
                       ),
+              ),
 
-                    const SizedBox(height: 5),
+              // Locations: the thing you use most, so it comes first.
+              if (provider.savedLocations.isNotEmpty) ...[
+                _heading(context, 'Locations'),
+                for (final loc in provider.savedLocations)
+                  _locationTile(context, provider, loc),
+              ],
 
-                    // Past locations list
-                    if (provider.savedLocations.isNotEmpty) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                        child: Text('Past Locations',
-                            style: Theme.of(context).textTheme.labelSmall),
-                      ),
-                      ListView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        itemCount: provider.savedLocations.length,
-                        itemBuilder: (context, i) {
-                          final loc = provider.savedLocations[i];
-                          final isCurrent =
-                              loc.displayName == provider.currentLocation?.displayName;
-                          return ListTile(
-                            dense: true,
-                            selected: isCurrent,
-                            contentPadding:
-                                const EdgeInsets.symmetric(horizontal: 4),
-                            leading: IconButton(
-                              visualDensity: VisualDensity.compact,
-                              tooltip: loc.isPinned ? 'Unpin' : 'Pin',
-                              onPressed: () => provider.pinLocation(loc.displayName),
-                              icon: Icon(
-                                loc.isPinned
-                                    ? Icons.push_pin
-                                    : Icons.push_pin_outlined,
-                                size: 18,
+              // Undo for the last removal; outside the list above so it
+              // still shows after removing the only location.
+              AnimatedSize(
+                duration: anim,
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: _removed == null
+                    ? const SizedBox(width: double.infinity)
+                    : Container(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        padding: const EdgeInsets.only(left: _pad, right: 4),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Removed ${_removed!.displayName}',
+                                style: theme.textTheme.bodyMedium,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            title: Text(
-                              loc.displayName,
-                              style: Theme.of(context).textTheme.bodySmall,
-                              overflow: TextOverflow.ellipsis,
+                            TextButton(
+                              onPressed: () => _undoRemove(provider),
+                              child: const Text('Undo'),
                             ),
-                            trailing: IconButton(
-                              visualDensity: VisualDensity.compact,
-                              tooltip: 'Remove',
-                              onPressed: () => _removeLocation(provider, loc),
-                              icon: const Icon(Icons.close, size: 18),
-                            ),
-                            onTap: () {
-                              Navigator.pop(context);
-                              provider.selectLocation(loc);
-                            },
-                          );
-                        },
+                          ],
+                        ),
                       ),
-                    ],
+              ),
 
-                    // Undo for the last removal; outside the list above so it
-                    // still shows after removing the only location.
-                    if (_removed != null)
-                      ListTile(
-                        dense: true,
-                        contentPadding: const EdgeInsets.only(left: 12, right: 4),
-                        title: Text(
-                          'Removed ${_removed!.displayName}',
-                          style: Theme.of(context).textTheme.bodySmall,
+              // Chart rows: long-press anywhere on a row to reorder it.
+              _heading(context, 'Chart rows'),
+              ReorderableListView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                buildDefaultDragHandles: false,
+                onReorder: settings.reorderRow,
+                children: [
+                  for (var i = 0; i < settings.rowOrder.length; i++)
+                    ReorderableDelayedDragStartListener(
+                      key: ValueKey(settings.rowOrder[i]),
+                      index: i,
+                      child: SwitchListTile(
+                        title: Text(settings.rowOrder[i],
+                            style: theme.textTheme.bodyMedium),
+                        value:
+                            settings.visibleRows[settings.rowOrder[i]] ?? true,
+                        onChanged: (_) =>
+                            settings.toggleRow(settings.rowOrder[i]),
+                        contentPadding: _switchPadding,
+                      ),
+                    ),
+                ],
+              ),
+
+              // Settings
+              _heading(context, 'Settings'),
+              // The option you use most is always on the right.
+              _choiceRow(
+                context,
+                label: 'Units',
+                options: const ['°C · km/h', '°F · mph'],
+                selected: settings.useMetric ? 0 : 1,
+                onSelected: (_) => settings.toggleMetric(),
+              ),
+              _choiceRow(
+                context,
+                label: 'Time',
+                options: const ['12-hour', '24-hour'],
+                selected: settings.use24Hour ? 1 : 0,
+                onSelected: (_) => settings.toggle24Hour(),
+              ),
+              _choiceRow(
+                context,
+                label: 'Theme',
+                options: const ['Light', 'Dark'],
+                selected: settings.isDarkMode ? 1 : 0,
+                onSelected: (_) => settings.toggleDarkMode(),
+              ),
+              const Divider(height: 24),
+
+              // Auto Sync
+              SwitchListTile(
+                contentPadding: _switchPadding,
+                value: settings.syncPinnedOnOpen,
+                onChanged: (_) {
+                  final turningOn = !settings.syncPinnedOnOpen;
+                  settings.toggleSyncPinnedOnOpen();
+                  if (turningOn && settings.shouldShowBatteryWarning) {
+                    settings.recordBatteryWarningShown();
+                    _showBatteryOptimizationDialog(context);
+                  }
+                },
+                title: Text('Auto Sync', style: theme.textTheme.bodyMedium),
+                subtitle: Text(
+                  settings.syncPinnedOnOpen ? _nextSyncLine(settings) : 'Off',
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              Padding(
+                // 4 here + 12 inside the button = the same 16 as the titles.
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        // Icon on the right so the words line up with the
+                        // titles above and below.
+                        iconAlignment: IconAlignment.end,
+                        onPressed: provider.isLoading ||
+                                !provider.savedLocations.any((l) => l.isPinned)
+                            ? null
+                            : () {
+                                Navigator.pop(context);
+                                provider.refreshPinnedLocations();
+                              },
+                        icon: provider.isLoading
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.sync, size: 18),
+                        label: const Text(
+                          'Refresh pinned locations',
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        trailing: TextButton(
-                          onPressed: () => _undoRemove(provider),
-                          child: const Text('Undo'),
-                        ),
                       ),
-
-                    const Divider(height: 24),
-
-                    // Row toggles — drag to reorder
-                    ReorderableListView(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      padding: EdgeInsets.zero,
-                      onReorder: settings.reorderRow,
-                      children: settings.rowOrder.map((row) => SwitchListTile(
-                        key: ValueKey(row),
-                        title: Text(row,
-                            style: Theme.of(context).textTheme.bodySmall),
-                        value: settings.visibleRows[row] ?? true,
-                        onChanged: (_) => settings.toggleRow(row),
-                        dense: true,
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                        secondary: const Icon(Icons.drag_handle, size: 18),
-                      )).toList(),
+                    ),
+                    // Just a chevron, so the button label above always has
+                    // room and never gets cut off.
+                    IconButton(
+                      tooltip: 'Sync details',
+                      onPressed: () =>
+                          setState(() => _showSyncDetails = !_showSyncDetails),
+                      color: theme.colorScheme.onSurface.withAlpha(170),
+                      icon: AnimatedRotation(
+                        turns: _showSyncDetails ? 0.5 : 0,
+                        duration: anim,
+                        curve: Curves.easeOutCubic,
+                        child: const Icon(Icons.expand_more),
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-
-            // Fixed bottom section
-            const Divider(height: 16),
-
-            // Auto Sync toggle + manual refresh button
-            SwitchListTile(
-              dense: true,
-              contentPadding: const EdgeInsets.only(left: 12, right: 4),
-              value: settings.syncPinnedOnOpen,
-              onChanged: (_) {
-                final turningOn = !settings.syncPinnedOnOpen;
-                settings.toggleSyncPinnedOnOpen();
-                if (turningOn && settings.shouldShowBatteryWarning) {
-                  settings.recordBatteryWarningShown();
-                  _showBatteryOptimizationDialog(context);
-                }
-              },
-              title: Row(
-                children: [
-                  Text('Auto Sync',
-                      style: Theme.of(context).textTheme.bodyMedium),
-                  const Spacer(),
-                  // Drawn at 28px, but keeps Android's 48dp tap area.
-                  IconButton.filled(
-                    tooltip: 'Sync pinned now',
-                    onPressed: provider.isLoading ||
-                            !provider.savedLocations.any((l) => l.isPinned)
-                        ? null
-                        : () {
-                            Navigator.pop(context);
-                            provider.refreshPinnedLocations();
-                          },
-                    style: IconButton.styleFrom(
-                      fixedSize: const Size(28, 28),
-                      minimumSize: const Size(28, 28),
-                      padding: EdgeInsets.zero,
-                      backgroundColor: Theme.of(context).colorScheme.primary,
-                      foregroundColor: Theme.of(context).colorScheme.onPrimary,
-                      disabledBackgroundColor: Theme.of(context).disabledColor,
-                      disabledForegroundColor:
-                          Theme.of(context).colorScheme.onPrimary,
-                    ),
-                    icon: provider.isLoading
-                        ? SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Theme.of(context).colorScheme.onPrimary,
-                            ),
-                          )
-                        : const Icon(Icons.sync, size: 18),
-                  ),
-                ],
+              AnimatedSize(
+                duration: anim,
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: _showSyncDetails
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(_pad, 0, _pad, 8),
+                        child: Text(
+                          'Last attempt: ${_formatSyncDiagTime(settings.lastSyncAttemptAt)}'
+                          ' (${settings.lastSyncResult ?? "pending"})\n'
+                          'Next scheduled: ${_formatSyncDiagTime(settings.nextSyncScheduledFor)}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      )
+                    : const SizedBox(width: double.infinity),
               ),
-              subtitle: settings.syncPinnedOnOpen
-                  ? Text(
-                      'Last attempt: ${_formatSyncDiagTime(settings.lastSyncAttemptAt)}'
-                      ' (${settings.lastSyncResult ?? "pending"})\n'
-                      'Next scheduled: ${_formatSyncDiagTime(settings.nextSyncScheduledFor)}',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    )
-                  : null,
-            ),
 
-            // Severe Weather Alerts toggle (requires Auto Sync)
-            SwitchListTile(
-              dense: true,
-              contentPadding: const EdgeInsets.only(left: 12, right: 4),
-              value: settings.severeWeatherNotifications,
-              onChanged: settings.syncPinnedOnOpen
-                  ? (_) async {
-                      if (!settings.severeWeatherNotifications) {
-                        await FlutterLocalNotificationsPlugin()
-                            .resolvePlatformSpecificImplementation<
-                                AndroidFlutterLocalNotificationsPlugin>()
-                            ?.requestNotificationsPermission();
+              // Severe Weather Alerts (requires Auto Sync)
+              SwitchListTile(
+                contentPadding: _switchPadding,
+                value: settings.severeWeatherNotifications,
+                onChanged: settings.syncPinnedOnOpen
+                    ? (_) async {
+                        if (!settings.severeWeatherNotifications) {
+                          await FlutterLocalNotificationsPlugin()
+                              .resolvePlatformSpecificImplementation<
+                                  AndroidFlutterLocalNotificationsPlugin>()
+                              ?.requestNotificationsPermission();
+                        }
+                        settings.toggleSevereWeatherNotifications();
                       }
-                      settings.toggleSevereWeatherNotifications();
-                    }
-                  : null,
-              title: Text(
-                'Severe Weather Alerts',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ),
-
-            // Dark mode toggle
-            SwitchListTile(
-              contentPadding: const EdgeInsets.only(left: 12, right: 4),
-              title: Text(
-                settings.isDarkMode ? 'Dark Mode' : 'Light Mode',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              value: settings.isDarkMode,
-              onChanged: (_) => settings.toggleDarkMode(),
-              dense: true,
-            ),
-
-            // °F / °C toggle
-            SwitchListTile(
-              contentPadding: const EdgeInsets.only(left: 12, right: 4),
-              title: Text(
-                settings.useMetric ? '°C / km/h' : '°F / mp/h',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              value: !settings.useMetric,
-              onChanged: (_) => settings.toggleMetric(),
-              dense: true,
-            ),
-
-            // 24-hour time toggle
-            SwitchListTile(
-              contentPadding: const EdgeInsets.only(left: 12, right: 4),
-              title: Text(
-                settings.use24Hour ? '00:00 Time' : 'AM/PM Time',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              value: settings.use24Hour,
-              onChanged: (_) => settings.toggle24Hour(),
-              dense: true,
-            ),
-
-            // OpenUV API key — only shown when no key has been set
-            if (settings.openUvApiKey == null)
-              ListTile(
-                contentPadding: const EdgeInsets.only(left: 12, right: 4),
-                leading: const Icon(Icons.vpn_key_outlined),
-                title: Text(
-                  'Set OpenUV API Key',
-                  style: Theme.of(context).textTheme.bodyMedium,
+                    : null,
+                title: Text('Severe Weather Alerts',
+                    style: theme.textTheme.bodyMedium),
+                subtitle: Text(
+                  settings.syncPinnedOnOpen
+                      ? 'Notify me about warnings'
+                      : 'Needs Auto Sync turned on',
+                  style: theme.textTheme.bodySmall,
                 ),
-                dense: true,
-                onTap: () => _showApiKeyDialog(context, settings),
               ),
-          ],
+
+              // OpenUV API key — only shown when no key has been set
+              if (settings.openUvApiKey == null) ...[
+                const Divider(height: 24),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: _pad),
+                  trailing: const Icon(Icons.vpn_key_outlined),
+                  title:
+                      Text('OpenUV API key', style: theme.textTheme.bodyMedium),
+                  subtitle: Text('Needed for the UV index',
+                      style: theme.textTheme.bodySmall),
+                  onTap: () => _showApiKeyDialog(context, settings),
+                ),
+              ],
+              const SizedBox(height: _pad),
+            ],
+          ),
         ),
       ),
     );
